@@ -1,0 +1,8 @@
+[package]
+name = "dino"
+edition = "2024"
+version = "0.1.0"
+
+[dependencies]
+cmf-wp2-app = { path = "../../cmf-wp2-app" }
+cmf-dino = { path = "core" }

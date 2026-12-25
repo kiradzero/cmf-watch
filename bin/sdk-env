@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs a cmf-watch-sdk command with a bare-metal ARM Rust made from the distribution's rustc: core is built from the
+# matching rust-src, lld links. e.g. bin/sdk-env scripts/build-app gallery 1
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+export RUSTC_BOOTSTRAP=1 CARGO_UNSTABLE_BUILD_STD=core
+export __CARGO_TESTS_ONLY_SRC_ROOT="$root/local/sysroot/usr/lib/rustlib/src/rust/library"
+export CARGO_TARGET_THUMBV7EM_NONE_EABI_LINKER=ld.lld
+export CMF_WATCH_UTILS="${CMF_WATCH_UTILS:-$HOME/Documents/External/cmf-watch-utils}"
+export PATH="$root/bin:$root/local/sysroot/usr/bin:$PATH"
+cd "$root/local/sdk"
+exec "$@"

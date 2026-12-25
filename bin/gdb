@@ -1,0 +1,52 @@
+#!/usr/bin/python3
+"""gdb's batch command line on top of LLDB, for tools that run `gdb` against the watch emulator."""
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from debugger.expression import ExpressionError
+from debugger.script import Interpreter, ScriptError, parse_block
+from debugger.session import Session, SessionError
+
+ERRORS = (ExpressionError, OSError, ScriptError, SessionError)
+
+
+class Step(argparse.Action):
+    def __call__(self, parser, namespace, value, option=None):
+        namespace.steps.append((self.dest, value))
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="gdb", allow_abbrev=False)
+    parser.add_argument("-batch", "--batch", action="store_true", required=True)
+    parser.add_argument("-nx", "-q", action="store_true")
+    parser.add_argument("-ex", action=Step)
+    parser.add_argument("-x", action=Step)
+    parser.add_argument("elf", nargs="?")
+    parser.set_defaults(steps=[])
+    args = parser.parse_args()
+
+    def emit(text):
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+    session = Session(args.elf)
+    interpreter = Interpreter(session, emit)
+    failed = False
+    # As in gdb: an error ends a script file, but the next -ex still runs; the last step sets the exit status.
+    for kind, value in args.steps:
+        try:
+            lines = Path(value).read_text().splitlines() if kind == "x" else value.splitlines()
+            interpreter.run(parse_block(lines)[0])
+            failed = False
+        except ERRORS as error:
+            print(error, file=sys.stderr, flush=True)
+            failed = True
+    session.detach()
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

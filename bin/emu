@@ -1,0 +1,27 @@
+#!/bin/sh
+# Boots Watch 3 Pro firmware in the emulator, past first-time setup: stock, or a patched app.bin given in APP.
+# NOR (with ROM) boots a saved virtual NOR instead. EXPLORATORY=1 skips devices the emulator lacks.
+# FIXTURES selects the virtual flash. Arguments go to `cmf-watch-utils emu run`, e.g. --headless --seconds 30.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+utils=${CMF_WATCH_UTILS:-$HOME/Documents/External/cmf-watch-utils}
+sys=$root/local/sysroot/usr
+rom=$root/local/runtime/compat.bin
+export LD_LIBRARY_PATH="$sys/lib" TCL_LIBRARY="$sys/lib/tcl8.6" TK_LIBRARY="$sys/lib/tk8.6"
+mkdir -p "$root/local/runs"
+run="$utils/.venv/bin/cmf-watch-utils"
+[ -z "${EXPLORATORY:-}" ] || run="$utils/.venv/bin/python $root/update/exploratory.py"
+if [ -n "${NOR:-}" ]; then
+    rom=${ROM:-$rom}
+    set -- --nor "$NOR" "$@"
+elif [ -n "${APP:-}" ]; then
+    staged=$(mktemp -d "$root/local/runs/app-XXXXXX")
+    "$utils/.venv/bin/python" "$root/flash/preview.py" "$APP" "$rom" "$staged"
+    rom=$staged/emulator-only-rom.bin
+    set -- --app "$staged/emulator-only-app.bin" "$@"
+else
+    set -- --watch-face-preview "$@"
+fi
+exec $run emu run --profile wp3-stock \
+    --fixtures "${FIXTURES:-$root/local/fixtures-wp3}" --qemu "$sys/bin/qemu-system-arm" --rom "$rom" \
+    --wish "$sys/bin/wish8.6" --allow-reboot --output "$root/local/runs/$(date +%Y%m%d-%H%M%S)" "$@"

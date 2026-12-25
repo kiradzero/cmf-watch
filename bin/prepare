@@ -1,0 +1,23 @@
+#!/bin/sh
+# Creates virtual flash with a loader and apps installed: bin/prepare NEW_DIRECTORY LOADER.wp2app [APP.wp2app|NAME=FILE...]
+# The base (local/fixtures-wp3, then local/settled after its first boot) is made once and reused.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+utils=${CMF_WATCH_UTILS:-$HOME/Documents/External/cmf-watch-utils}
+stock=$utils/dumps/binaries/firmware
+sys=$root/local/sysroot/usr
+fresh=$root/local/fixtures-wp3
+settled=$root/local/settled
+target=$1
+shift
+[ ! -e "$target" ] || { echo "$target already exists" >&2; exit 1; }
+if [ ! -e "$fresh/nand-defaults.bin" ]; then
+    LD_LIBRARY_PATH="$sys/lib" "$utils/.venv/bin/cmf-watch-utils" emu prepare-fixtures --profile wp3-stock \
+        --fixtures "$fresh" --stock "$stock/JX402_w3pro_V1.0.1.77.bin" \
+        --provisioning-stock "$stock/JX402_V1.0.0.73.bin" --nand-id "$root/local/runtime/nand_id_all.bin" \
+        --qemu "$sys/bin/qemu-system-arm" --rom "$root/local/runtime/compat.bin" \
+        --provisioner "$root/local/runtime" --gdb "$root/bin/gdb"
+fi
+[ -e "$settled" ] || env -u APP FIXTURES="$fresh" /usr/bin/python3 "$root/flash/settle.py" "$settled"
+LD_LIBRARY_PATH="$sys/lib" exec "$utils/.venv/bin/python" "$root/flash/install.py" "$settled" "$target" \
+    "$stock/JX402_V1.0.0.73.bin" "$root/local/runtime" "$sys/bin/qemu-system-arm" "$root/bin/gdb" "$@"

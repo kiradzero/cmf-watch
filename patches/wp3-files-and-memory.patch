@@ -1,0 +1,108 @@
+diff --git a/fw/wp2-loader/src/app.rs b/fw/wp2-loader/src/app.rs
+index 672a9f4..2ec0178 100644
+--- a/fw/wp2-loader/src/app.rs
++++ b/fw/wp2-loader/src/app.rs
+@@ -152,7 +152,6 @@ pub fn stop_app() {
+     // LVGL keeps no object, callback or font of the app once its block is gone
+     crate::storage::stop();
+     lv::teardown();
+-    #[cfg(not(feature = "wp3"))]
+     crate::memory::stop();
+     crate::menu::lv::clear_app_icons();
+     let ram = stub_ram();
+diff --git a/fw/wp2-loader/src/lv.rs b/fw/wp2-loader/src/lv.rs
+index 0edde48..4129327 100644
+--- a/fw/wp2-loader/src/lv.rs
++++ b/fw/wp2-loader/src/lv.rs
+@@ -143,9 +143,6 @@ pub extern "C" fn submit(buf: *const u8, len: usize) -> i32 {
+         };
+     }
+     if sl.first() == Some(&wp2_core::memory::OP) {
+-        #[cfg(feature = "wp3")]
+-        return -95;
+-        #[cfg(not(feature = "wp3"))]
+         return match wp2_core::memory::request(sl) {
+             Some(command) => crate::memory::execute(command, p as u32),
+             None => -22,
+@@ -161,7 +158,6 @@ pub extern "C" fn submit(buf: *const u8, len: usize) -> i32 {
+         let at = px as usize;
+         let bytes = w as usize * h as usize * 2;
+         let in_block = at >= block && at - block <= size && bytes <= size - (at - block);
+-        #[cfg(not(feature = "wp3"))]
+         let in_block = in_block || crate::memory::holds(at, bytes);
+         if !in_block {
+             return E_ARG;
+diff --git a/fw/wp2-loader/src/main.rs b/fw/wp2-loader/src/main.rs
+index 597b76f..8d13d31 100644
+--- a/fw/wp2-loader/src/main.rs
++++ b/fw/wp2-loader/src/main.rs
+@@ -29,7 +29,7 @@ mod hr;
+ mod lv;
+ #[cfg(target_os = "none")]
+ mod media;
+-#[cfg(all(target_os = "none", not(feature = "wp3")))]
++#[cfg(target_os = "none")]
+ mod memory;
+ #[cfg(target_os = "none")]
+ mod music;
+diff --git a/fw/wp2-loader/src/owner.rs b/fw/wp2-loader/src/owner.rs
+index 5d14f8c..c1490af 100644
+--- a/fw/wp2-loader/src/owner.rs
++++ b/fw/wp2-loader/src/owner.rs
+@@ -5,12 +5,11 @@
+ //   for files written before markers); the same name → kept (an update of the same app); another name → the old
+ //   app's files deleted, the marker rewritten.
+ // - `sweep` when the menu lists the apps: a marker in a slot with no app → its files and the marker deleted.
+-use wp2_core::fs;
++use crate::plat::{fs, stock};
+ use wp2_core::layout::{name_slot, owner_path, DIR};
+-use wp2_core::stock;
+ 
+ /// The slot's app now is `name` (its package header's name field, NUL-padded).
+-pub fn adopt(slot: u8, name: &[u8; 24]) { #[cfg(feature = "wp3")] return;
++pub fn adopt(slot: u8, name: &[u8; 24]) {
+     let path = owner_path(slot);
+     let mut f: fs::File = [0; 0x2C];
+     let mut was = [0u8; 24];
+@@ -32,7 +31,7 @@ pub fn adopt(slot: u8, name: &[u8; 24]) { #[cfg(feature = "wp3")] return;
+ }
+ 
+ /// The menu found apps in the slots of `present` (bits): the named files of a slot left empty go.
+-pub fn sweep(present: u32, slots: u8) { #[cfg(feature = "wp3")] return;
++pub fn sweep(present: u32, slots: u8) {
+     let mut f: fs::File = [0; 0x2C];
+     let mut gone = 0u32;
+     for slot in 0..slots {
+@@ -68,7 +67,7 @@ fn delete_files(slots: u32) {
+         if open(dir.as_mut_ptr(), DIR.as_ptr()) < 0 {
+             return;
+         }
+-        let mut entry = [0u32; 66];
++        let mut entry = [0u32; 67]; // the larger dirent of the two models (model.rs, fs_dirent)
+         while n < BATCH && read(dir.as_mut_ptr(), entry.as_mut_ptr()) >= 0 {
+             let raw = unsafe { core::slice::from_raw_parts(entry.as_ptr().cast::<u8>(), 264) };
+             let len = raw[1..257].iter().position(|&c| c == 0).unwrap_or(256);
+diff --git a/fw/wp2-loader/src/plat.rs b/fw/wp2-loader/src/plat.rs
+index 464a191..82b689f 100644
+--- a/fw/wp2-loader/src/plat.rs
++++ b/fw/wp2-loader/src/plat.rs
+@@ -23,7 +23,6 @@ pub mod heap {
+     pub use wp2_core::heap::{FB, RES};
+ 
+     pub fn alloc(ty: u32, size: u32, align: u32) -> *mut u8 {
+-        #[cfg(not(feature = "wp3"))]
+         if let Some(ptr) = crate::memory::alloc_while_active(ty, size, align) {
+             return ptr;
+         }
+diff --git a/fw/wp2-loader/src/svc.rs b/fw/wp2-loader/src/svc.rs
+index f789c6f..8d4f979 100644
+--- a/fw/wp2-loader/src/svc.rs
++++ b/fw/wp2-loader/src/svc.rs
+@@ -340,7 +340,6 @@ pub fn file_close() {
+ /// UI thread (lv::tick, a FILE record from lv_submit, wp2-core lvcmd::file): `/NAND:/wp2apps/<slot>_<name>`. A read lands in the batch
+ /// buffer (`batch`). NAND is written synchronously, like `save`.
+ pub fn file(cmd: wp2_core::lvcmd::FileCmd, batch: (*mut u8, usize)) -> i32 {
+-    #[cfg(feature = "wp3")] return crate::plat::E_NOTSUP; // not ported to the Watch 3 Pro
+     use wp2_core::lvcmd::FileCmd;
+     let Some(slot) = slot() else { return E_RANGE };
+     let name = match cmd {

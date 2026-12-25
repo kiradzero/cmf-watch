@@ -1,0 +1,5 @@
+/local/
+__pycache__/
+/terminal/app/src/bitmaps.gen.rs
+/dino/app/src/bitmaps.gen.rs
+/chat/app/src/bitmaps.gen.rs
